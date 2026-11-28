@@ -1,0 +1,11 @@
+# Compilation Maven (backend)
+target/
+
+# Dépendances et build Angular (frontend)
+node_modules/
+frontend/dist/
+
+# Fichiers IDE
+.idea/
+*.iml
+.vscode/
