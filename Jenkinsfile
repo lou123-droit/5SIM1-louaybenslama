@@ -5,8 +5,12 @@ pipeline {
         IMAGE = 'louaybenslama-5sim1-gestionprojets'
         SPRING_DATASOURCE_URL = 'jdbc:mysql://mysql-dev:3306/test_db?createDatabaseIfNotExist=true'
         SPRING_DATASOURCE_USERNAME = 'root'
-        SPRING_DATASOURCE_PASSWORD = 'root'
+        SPRING_DATASOURCE_PASSWORD = credentials('db-password')
     }
+    triggers {
+        pollSCM('H/2 * * * *')
+    }
+
     stages {
         stage('Build & Test') {
             steps {
@@ -34,7 +38,23 @@ pipeline {
         stage('Deploy (Docker Compose)') {
             steps {
                 dir("${APP_DIR}") {
-                    sh 'docker compose up -d --force-recreate --remove-orphans'
+                    sh 'docker compose -f docker-compose.yml up -d --force-recreate --remove-orphans'
+                }
+            }
+        }
+
+        stage('Deploy (Kubernetes)') {
+            steps {
+                catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
+                    sh '''
+                        if command -v kubectl >/dev/null 2>&1 && kubectl get nodes >/dev/null 2>&1; then
+                            kubectl rollout restart deployment/app-spring
+                            kubectl rollout status deployment/app-spring --timeout=180s
+                        else
+                            echo "kubectl ou acces au cluster indisponible dans Jenkins : stage ignore"
+                            exit 1
+                        fi
+                    '''
                 }
             }
         }
