@@ -1,14 +1,12 @@
 pipeline {
     agent any
+
     environment {
         APP_DIR = 'backend/backend'
-        IMAGE = 'louaybenslama-5sim1-gestionprojets'
-        SPRING_DATASOURCE_URL = 'jdbc:mysql://mysql-dev:3306/test_db?createDatabaseIfNotExist=true'
+        IMAGE   = 'louaybenslama-5sim1-gestionprojets'
+        SPRING_DATASOURCE_URL      = 'jdbc:mysql://mysql-dev:3306/test_db?createDatabaseIfNotExist=true'
         SPRING_DATASOURCE_USERNAME = 'root'
-        SPRING_DATASOURCE_PASSWORD = credentials('db-password')
-    }
-    triggers {
-        pollSCM('H/2 * * * *')
+        SPRING_DATASOURCE_PASSWORD = 'root'
     }
 
     stages {
@@ -19,6 +17,7 @@ pipeline {
                 }
             }
         }
+
         stage('SonarQube') {
             steps {
                 dir("${APP_DIR}") {
@@ -28,6 +27,7 @@ pipeline {
                 }
             }
         }
+
         stage('Docker Build') {
             steps {
                 dir("${APP_DIR}") {
@@ -35,6 +35,7 @@ pipeline {
                 }
             }
         }
+
         stage('Deploy (Docker Compose)') {
             steps {
                 dir("${APP_DIR}") {
@@ -45,20 +46,14 @@ pipeline {
 
         stage('Deploy (Kubernetes)') {
             steps {
-                catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
-                    sh '''
-                        if command -v kubectl >/dev/null 2>&1 && kubectl get nodes >/dev/null 2>&1; then
-                            kubectl rollout restart deployment/app-spring
-                            kubectl rollout status deployment/app-spring --timeout=180s
-                        else
-                            echo "kubectl ou acces au cluster indisponible dans Jenkins : stage ignore"
-                            exit 1
-                        fi
-                    '''
-                }
+                sh 'docker save ${IMAGE}:latest | docker exec -i minikube ctr -n k8s.io images import -'
+                sh 'kubectl apply -f k8s/'
+                sh 'kubectl rollout restart deployment/app-spring'
+                sh 'kubectl rollout status deployment/app-spring --timeout=180s'
             }
         }
     }
+
     post {
         always {
             echo "Pipeline terminé : ${currentBuild.currentResult}"
